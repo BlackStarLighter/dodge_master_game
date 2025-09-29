@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="author" content="Michal Uchwat">
+    <meta name="reply-to" content="uchwatmichal@gmail.com">
+    <title>Dodge Master</title>
+    <style>
+        :root {
+            --primary-bg: #1e3c72;
+            --secondary-bg: #2a5298;
+            --text-color: #ffffff;
+            --border-color: #fff;
+            --button-bg: #4CAF50;
+            --button-hover: #45a049;
+            --info-bg: rgba(255,255,255,0.1);
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            min-height: 100svh;
+            overflow-x: hidden;
+        }
+
+        body {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background: linear-gradient(135deg, var(--primary-bg) 0%, var(--secondary-bg) 100%);
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            color: var(--text-color);
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        #gameContainer {
+            position: relative; /* Needed for positioning elements */
+            text-align: center;
+            width: 100%;
+            max-width: 600px;
+        }
+
+        #gameCanvas {
+            border: 3px solid var(--border-color);
+            border-radius: 10px;
+            background: #000;
+            box-shadow: 0 0 20px rgba(255,255,255,0.3);
+            cursor: pointer;
+            width: 100%;
+            height: auto;
+        }
+
+        #gameInfo {
+            margin-top: 15px;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        .info-item {
+            padding: 10px 15px;
+            background: var(--info-bg);
+            border-radius: 5px;
+            font-size: 16px;
+            font-weight: bold;
+            flex-grow: 1;
+        }
+
+        #instructions {
+            margin-top: 20px;
+            max-width: 600px;
+            line-height: 1.6;
+        }
+
+        #gameOverScreen {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.9);
+            padding: 30px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            width: 80%;
+            max-width: 350px;
+        }
+        
+        #extraLifeMessage {
+            position: absolute;
+            top: 120px;
+            left: 50%;
+            transform: translateX(-50%) scale(0.5);
+            color: var(--button-bg);
+            font-size: 32px;
+            font-weight: bold;
+            text-shadow: 0 0 10px white;
+            opacity: 0;
+            transition: all 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #extraLifeMessage.show {
+            opacity: 1;
+            transform: translateX(-50%) scale(1);
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 16px;
+            background: var(--button-bg);
+            color: var(--text-color);
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 15px;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background: var(--button-hover);
+        }
+
+        #pauseButton {
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            color: white;
+            border-radius: 50%;
+            font-size: 20px;
+            font-weight: bold;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            user-select: none;
+            display: none;
+        }
+        
+        #touchControls {
+            display: none;
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            box-sizing: border-box;
+            justify-content: space-between;
+            user-select: none;
+        }
+        #touchControls button {
+            width: 48%;
+            height: 80px;
+            font-size: 36px;
+            font-weight: bold;
+            background: rgba(255, 255, 255, 0.2);
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            color: white;
+            margin: 0;
+        }
+
+        @media (max-width: 650px) {
+            body { padding: 5px; }
+            h1 { font-size: 24px; }
+            #instructions { font-size: 14px; margin-bottom: 100px; }
+            .info-item { font-size: 14px; padding: 8px 10px; flex-basis: 40%; }
+            /* Ensure the main game container is lifted above the touch controls */
+            #gameContainer { padding-bottom: 120px; box-sizing: border-box; }
+            /* Slightly increase space above touch controls so text doesn't run into buttons */
+            #touchControls { display: flex; padding-bottom: 12px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <h1>🚀 Dodge Master 🚀</h1>
+        <div id="pauseButton">||</div>
+        <div id="extraLifeMessage">+1 LIFE!</div>
+        <canvas id="gameCanvas" width="600" height="400"></canvas>
+
+
+        <div id="gameInfo">
+            <div class="info-item">Score: <span id="score">0</span></div>
+            <div class="info-item">❤️ Lives: <span id="lives">3</span></div>
+            <div class="info-item">Level: <span id="level">1</span></div>
+            <div class="info-item">💎 Green Cells: <span id="collectedCount">0</span></div>
+        </div>
+        <div id="energyInfo" style="margin-top:8px; color:#4ECDC4; font-weight:bold; font-size:16px; text-align:center;">
+            Collect 25 green energy cells for +1 LIFE!
+        </div>
+
+        <div id="instructions">
+            <h3>How to Play:</h3>
+            <p>🎯 Move with <strong>Arrow Keys / A & D</strong> or <strong>On-Screen Buttons</strong>.</p>
+            <p>🅿️ Press <strong>SPACE / P</strong> or tap the <strong>||</strong> button to pause the game.</p>
+            <p>⚠️ Avoid red obstacles! 💎 Collect <strong>25</strong> green energy cells for an extra life!</p>
+        </div>
+
+        <div id="gameOverScreen">
+            <h2>Game Over!</h2>
+            <p>Final Score: <span id="finalScore">0</span></p>
+            <button id="restartButton">Play Again</button>
+        </div>
+    </div>
+    
+    <div id="touchControls">
+        <button id="moveLeftButton">←</button>
+        <button id="moveRightButton">→</button>
+    </div>
+
+    <script>
+    // DOM Elements
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+        const restartButton = document.getElementById('restartButton');
+        const moveLeftButton = document.getElementById('moveLeftButton');
+        const moveRightButton = document.getElementById('moveRightButton');
+        const pauseButton = document.getElementById('pauseButton');
+        const extraLifeMessageEl = document.getElementById('extraLifeMessage');
+
+        // --- Audio Setup ---
+        let audioCtx;
+        function initAudio() {
+            if (!audioCtx) {
+                try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+                catch(e) { console.error("Web Audio API is not supported."); }
+            }
+        }
+        function playSound(frequency, duration, type = 'square', volume = 0.5) {
+            if (!audioCtx) return;
+            const oscillator = audioCtx.createOscillator(); const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
+            gainNode.gain.setValueAtTime(volume, audioCtx.currentTime);
+            oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            oscillator.type = type; oscillator.start(audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration / 1000);
+            oscillator.stop(audioCtx.currentTime + duration / 1000);
+        }
+
+        // --- Music Engine ---
+        const notes = { 'C4': 261.63, 'D4': 293.66, 'E4': 329.63, 'F4': 349.23, 'G4': 392.00, 'A4': 440.00, 'B4': 493.88, 'C5': 523.25, 'rest': 0 };
+        const noteDuration = 200;
+        const musicScore = [
+            { note: 'G4', duration: noteDuration }, { note: 'E4', duration: noteDuration }, { note: 'C4', duration: noteDuration }, { note: 'E4', duration: noteDuration },
+            { note: 'F4', duration: noteDuration }, { note: 'D4', duration: noteDuration }, { note: 'B4', duration: noteDuration*0.9 }, { note: 'D4', duration: noteDuration },
+            { note: 'E4', duration: noteDuration }, { note: 'C4', duration: noteDuration }, { note: 'A4', duration: noteDuration*2 }, { note: 'rest', duration: noteDuration },
+        ];
+        let musicNoteIndex = 0; let isMusicPlaying = false;
+    // Global multipliers to adjust overall game tempo and music
+    const GLOBAL_SPEED_MULTIPLIER = 1.18; // >1 makes the whole game run faster
+    // MUSIC_TEMPO_FACTOR > 1 makes music slower initially; as level increases music will speed up
+    const MUSIC_TEMPO_FACTOR = 1.4; // start ~40% slower, will speed up per level
+
+        function playMusic() {
+            if (!isMusicPlaying || !audioCtx || gameState === 'paused') return;
+            const currentNote = musicScore[musicNoteIndex];
+            // Speed up music by reducing note durations globally, and furthermore speed up as level increases
+            const baseDur = (currentNote.duration || noteDuration);
+            const globalFactor = MUSIC_TEMPO_FACTOR;
+            // levelSpeed: 1.0 at level 1, increases ~12% per level; cap to avoid excessively fast tempo
+            const levelSpeed = Math.min(1 + (level - 1) * 0.12, 3);
+            const dur = baseDur * globalFactor / levelSpeed;
+            if (currentNote.note !== 'rest') playSound(notes[currentNote.note], dur, 'square', 0.15);
+            musicNoteIndex = (musicNoteIndex + 1) % musicScore.length;
+            setTimeout(playMusic, dur);
+        }
+
+        // --- Responsive Canvas Sizing ---
+        // Keep game logic using canvas.width / canvas.height by updating those values
+        // to match the CSS layout width on mobile. This avoids a blank/black canvas
+        // caused by mismatch between CSS size and drawing buffer.
+    function resizeCanvas() {
+            // Use the container width to determine canvas display width
+            const container = document.getElementById('gameContainer');
+            const maxWidth = container.clientWidth || window.innerWidth;
+            // Maintain original aspect ratio 600x400 => 3:2
+            const aspect = 600 / 400;
+            const cssWidth = Math.min(maxWidth, 600);
+            const cssHeight = Math.round(cssWidth / aspect);
+
+            // Device pixel ratio for HiDPI displays
+            const dpr = Math.max(window.devicePixelRatio || 1, 1);
+
+            // Set canvas CSS size
+            canvas.style.width = cssWidth + 'px';
+            canvas.style.height = cssHeight + 'px';
+
+            // Set drawing buffer size taking DPR into account
+            canvas.width = Math.round(cssWidth * dpr);
+            canvas.height = Math.round(cssHeight * dpr);
+
+            // Scale the drawing context so 1 unit == 1 CSS pixel
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = true;
+
+            // Set logical game size (CSS pixels) for game logic
+            gameWidth = cssWidth;
+            gameHeight = cssHeight;
+
+            // Re-center player horizontally and vertically relative to CSS pixels
+            if (gameState === 'start' || gameState === 'paused') {
+                player.x = gameWidth / 2 - player.width / 2;
+                player.y = gameHeight - 60;
+            } else {
+                if (player.x + player.width > gameWidth) player.x = gameWidth - player.width;
+            }
+        }
+
+        // Initial resize and on orientation/resize so mobile browsers show the canvas
+        window.addEventListener('load', resizeCanvas);
+        window.addEventListener('resize', () => { resizeCanvas(); });
+        window.addEventListener('orientationchange', () => { setTimeout(resizeCanvas, 200); });
+
+        // --- Game State & Variables ---
+            let gameState = 'start';
+            let score = 0, lives = 3, level = 1, gameSpeed = 1, frameCount = 0;
+                let powerUpsCollected = 0;
+        // Logical game size in CSS pixels (used by game logic). Initialized to default 600x400
+        let gameWidth = 600, gameHeight = 400;
+    const player = { x: gameWidth / 2 - 25, y: gameHeight - 60, width: 50, height: 40, speed: 8 * GLOBAL_SPEED_MULTIPLIER, dx: 0, friction: 0.9, color: '#4A90E2' };
+        let obstacles = [], powerUps = [], particles = [];
+        const obstacleSpawnRate = 0.02, powerUpSpawnRate = 0.005;
+
+        // --- Input Handling ---
+        const keys = {};
+        window.addEventListener('keydown', (e) => {
+            keys[e.code] = true;
+            if (e.code === 'KeyP' || e.code === 'Space') { e.preventDefault(); togglePause(); }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+        moveLeftButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys['KeyA'] = true; }, { passive: false });
+        moveLeftButton.addEventListener('touchend', (e) => { e.preventDefault(); keys['KeyA'] = false; }, { passive: false });
+        moveRightButton.addEventListener('touchstart', (e) => { e.preventDefault(); keys['KeyD'] = true; }, { passive: false });
+        moveRightButton.addEventListener('touchend', (e) => { e.preventDefault(); keys['KeyD'] = false; }, { passive: false });
+
+        
+        // --- Game Object Constructors ---
+        function Obstacle(x, y) {
+            // Reduce variability and dependence on gameSpeed so levels don't spike too fast
+            this.x = x; this.y = y; this.width = 30 + Math.random() * 20; this.height = 30 + Math.random() * 20;
+            // Base speed includes gameSpeed scaling and global multiplier for whole-game tempo
+            this.speed = (2 + (gameSpeed * 0.8) + Math.random() * 1.2) * GLOBAL_SPEED_MULTIPLIER;
+            this.color = '#FF6B6B'; this.points = Math.floor(this.speed * 10);
+            if (Math.random() < 0.4) { this.moveType = 'sinusoidal'; this.originX = x; this.amplitude = Math.random() * 40 + 20; this.frequency = Math.random() * 0.008 + 0.003; this.phase = Math.random() * Math.PI * 2; } 
+            else { this.moveType = 'straight'; }
+        }
+    function PowerUp(x, y) { this.x = x; this.y = y; this.width = 25; this.height = 25; this.speed = (1 + (gameSpeed * 0.5)) * GLOBAL_SPEED_MULTIPLIER; this.color = '#4ECDC4'; this.points = 50; }
+        function Particle(x, y, color) { this.x = x; this.y = y; this.vx = (Math.random() - 0.5) * 8; this.vy = (Math.random() - 0.5) * 8; this.life = 30; this.color = color; this.size = Math.random() * 4 + 2; }
+
+        // --- Core Game Logic ---
+        const checkCollision = (r1, r2) => r1.x < r2.x + r2.width && r1.x + r1.width > r2.x && r1.y < r2.y + r2.height && r1.y + r1.height > r2.y;
+        function spawnObjects() {
+            // Increase spawn frequency slightly using global multiplier so overall game is faster
+            const spawnChance = (obstacleSpawnRate + (level * 0.0009)) * GLOBAL_SPEED_MULTIPLIER;
+            if (Math.random() < spawnChance) obstacles.push(new Obstacle(Math.random() * (gameWidth - 50), -50));
+            if (Math.random() < powerUpSpawnRate * GLOBAL_SPEED_MULTIPLIER) powerUps.push(new PowerUp(Math.random() * (gameWidth - 25), -25));
+        }
+        function createParticles(x, y, color, count = 10) { for (let i = 0; i < count; i++) particles.push(new Particle(x, y, color)); }
+        function showExtraLifeMessage() {
+            extraLifeMessageEl.classList.add('show');
+            setTimeout(() => { extraLifeMessageEl.classList.remove('show'); }, 1500);
+        }
+
+        // --- Update Functions ---
+    function updatePlayer() { if (keys['ArrowLeft'] || keys['KeyA']) player.dx = -player.speed; else if (keys['ArrowRight'] || keys['KeyD']) player.dx = player.speed; player.x += player.dx; player.dx *= player.friction; if (player.x < 0) { player.x = 0; player.dx = 0; } if (player.x + player.width > gameWidth) { player.x = gameWidth - player.width; player.dx = 0; } }
+    function updateObstacles() { for (let i = obstacles.length - 1; i >= 0; i--) { const o = obstacles[i]; o.y += o.speed; if (o.moveType === 'sinusoidal') { o.x = o.originX + o.amplitude * Math.sin(o.y * o.frequency + o.phase); if (o.x < 0) o.x = 0; if (o.x + o.width > gameWidth) o.x = gameWidth - o.width; } if (o.y > gameHeight) { score += Math.floor(o.points / 2); obstacles.splice(i, 1); } else if (checkCollision(player, o)) { createParticles(o.x + o.width/2, o.y + o.height/2, o.color, 15); obstacles.splice(i, 1); lives--; playSound(160, 200, 'sawtooth', 0.6); if (lives <= 0) endGame(); } } }
+        function updatePowerUps() {
+            for (let i = powerUps.length - 1; i >= 0; i--) {
+                const p = powerUps[i];
+                p.y += p.speed;
+                if (p.y > gameHeight) { powerUps.splice(i, 1); } 
+                else if (checkCollision(player, p)) {
+                    createParticles(p.x + p.width/2, p.y + p.height/2, p.color, 12);
+                    score += p.points;
+                    powerUpsCollected++;
+                    powerUps.splice(i, 1);
+                    playSound(880, 100, 'sine', 0.4);
+
+                    if (powerUpsCollected > 0 && powerUpsCollected % 25 === 0) {
+                        lives++;
+                        showExtraLifeMessage();
+                        // Extra-life jingle (sped up by MUSIC_TEMPO_FACTOR if defined)
+                        playSound(1046.50, 150 * MUSIC_TEMPO_FACTOR, 'sine', 0.6);
+                            setTimeout(() => playSound(1318.51, 150 * MUSIC_TEMPO_FACTOR, 'sine', 0.6), 150 * MUSIC_TEMPO_FACTOR);
+                    }
+                }
+            }
+        }
+        function updateParticles() { for (let i = particles.length - 1; i >= 0; i--) { const p = particles[i]; p.x += p.vx; p.y += p.vy; p.life--; p.size *= 0.98; if (p.life <= 0 || p.size < 0.1) particles.splice(i, 1); } }
+        function updateGameProgression() {
+            const newLevel = Math.floor(score / 300) + 1; // make levels slightly harder to reach
+            if (newLevel > level) {
+                level = newLevel;
+                // Apply a slightly stronger scaling to gameSpeed per level so gameplay speeds up a bit per level
+                gameSpeed = 1 + (level - 1) * 0.28; // increased from 0.18 to 0.28 for a bit more pace
+                const numExplosions = Math.min(Math.floor(newLevel / 3) + 1, 4);
+                for (let i = 0; i < numExplosions; i++) {
+                    const explosionPadding = 50; const randomX = explosionPadding + Math.random() * (gameWidth - explosionPadding * 2); const randomY = explosionPadding + Math.random() * (gameHeight - explosionPadding * 2);
+                    createParticles(randomX, randomY, '#FFD93D', 18);
+                }
+                // Level up fanfare (sped up)
+                playSound(440, 100 * MUSIC_TEMPO_FACTOR, 'triangle'); setTimeout(() => playSound(660, 100 * MUSIC_TEMPO_FACTOR, 'triangle'), 100 * MUSIC_TEMPO_FACTOR); setTimeout(() => playSound(880, 150 * MUSIC_TEMPO_FACTOR, 'triangle'), 200 * MUSIC_TEMPO_FACTOR);
+            }
+        }
+
+        // --- Draw Functions ---
+        function drawPlayer() { const x = player.x, y = player.y, w = player.width, h = player.height; const flameHeight = frameCount % 10 < 5 ? 20 : 15; ctx.fillStyle = '#F9A825'; ctx.beginPath(); ctx.moveTo(x + w * 0.3, y + h); ctx.lineTo(x + w * 0.7, y + h); ctx.lineTo(x + w / 2, y + h + flameHeight); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#EF6C00'; ctx.beginPath(); ctx.moveTo(x + w * 0.4, y + h); ctx.lineTo(x + w * 0.6, y + h); ctx.lineTo(x + w / 2, y + h + flameHeight * 0.7); ctx.closePath(); ctx.fill(); ctx.fillStyle = player.color; ctx.beginPath(); ctx.moveTo(x + w / 2, y); ctx.lineTo(x, y + h * 0.85); ctx.lineTo(x + w, y + h * 0.85); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#73C2FB'; ctx.beginPath(); ctx.moveTo(x + w / 2, y + 5); ctx.lineTo(x + w * 0.4, y + h * 0.5); ctx.lineTo(x + w * 0.6, y + h * 0.5); ctx.closePath(); ctx.fill(); }
+        function drawObjects(objects) { objects.forEach(obj => { ctx.fillStyle = obj.color; ctx.fillRect(obj.x, obj.y, obj.width, obj.height); }); }
+        function drawRotatingPowerUps() { powerUps.forEach(p => { ctx.save(); ctx.translate(p.x + p.width/2, p.y + p.height/2); ctx.rotate(frameCount * 0.1); ctx.fillStyle = p.color; ctx.fillRect(-p.width/2, -p.height/2, p.width, p.height); ctx.restore(); }); }
+        function drawParticles() { particles.forEach(p => { ctx.save(); ctx.globalAlpha = p.life / 30; ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }); }
+        function drawUI() { 
+            document.getElementById('score').textContent = score; 
+            document.getElementById('lives').textContent = lives; 
+            document.getElementById('level').textContent = level; 
+            document.getElementById('collectedCount').textContent = powerUpsCollected;
+            // Show how many left to next life
+            const info = document.getElementById('energyInfo');
+            if (info) {
+                const toNext = 25 - (powerUpsCollected % 25);
+                if (lives > 0) {
+                    info.textContent = `Collect ${toNext} more green energy cells for +1 LIFE!`;
+                } else {
+                    info.textContent = '';
+                }
+            }
+        }
+    function drawStartScreen() { ctx.clearRect(0, 0, gameWidth, gameHeight); ctx.fillStyle = "white"; ctx.font = "bold 40px 'Segoe UI', sans-serif"; ctx.textAlign = "center"; ctx.fillText("DODGE MASTER", gameWidth / 2, gameHeight / 2 - 40); ctx.font = "20px 'Segoe UI', sans-serif"; ctx.fillText("Click or Press Any Key to Start", gameWidth / 2, gameHeight / 2 + 10); }
+        function drawPauseScreen() {
+            ctx.fillStyle = "rgba(0, 0, 0, 0.5)";
+            ctx.fillRect(0, 0, gameWidth, gameHeight);
+            ctx.fillStyle = "white";
+            ctx.font = "bold 50px 'Segoe UI', sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("PAUSED", gameWidth / 2, gameHeight / 2);
+        }
+
+        // --- Game State Management ---
+        function togglePause() {
+            if (gameState === 'playing') {
+                gameState = 'paused';
+                if (audioCtx) audioCtx.suspend();
+                pauseButton.innerHTML = '▶';
+            } else if (gameState === 'paused') {
+                gameState = 'playing';
+                if (audioCtx) audioCtx.resume();
+                playMusic();
+                pauseButton.innerHTML = '||';
+            }
+        }
+        function startGame() {
+            initAudio(); gameState = 'playing'; resetGame();
+            pauseButton.style.display = 'flex';
+            playSound(523.25, 150 * MUSIC_TEMPO_FACTOR, 'sine');
+            if (!isMusicPlaying) { isMusicPlaying = true; playMusic(); }
+        }
+        function endGame() {
+            gameState = 'gameOver'; isMusicPlaying = false;
+            pauseButton.style.display = 'none';
+            document.getElementById('finalScore').textContent = score;
+            document.getElementById('gameOverScreen').style.display = 'block';
+            playSound(440, 200 * MUSIC_TEMPO_FACTOR, 'square'); setTimeout(() => playSound(330, 200 * MUSIC_TEMPO_FACTOR, 'square'), 200 * MUSIC_TEMPO_FACTOR); setTimeout(() => playSound(220, 400 * MUSIC_TEMPO_FACTOR, 'square'), 400 * MUSIC_TEMPO_FACTOR);
+        }
+        function resetGame() {
+            score = 0; lives = 3; level = 1; gameSpeed = 1;
+            powerUpsCollected = 0;
+            obstacles = []; powerUps = []; particles = [];
+            player.x = gameWidth / 2 - 25; player.y = gameHeight - 60; player.dx = 0;
+            document.getElementById('gameOverScreen').style.display = 'none';
+            pauseButton.innerHTML = '||';
+        }
+
+        // --- Main Game Loop ---
+        function gameLoop() {
+            if (gameState === 'playing') {
+                ctx.clearRect(0, 0, gameWidth, gameHeight);
+                updatePlayer(); updateObstacles(); updatePowerUps(); updateParticles(); updateGameProgression(); spawnObjects();
+                drawPlayer(); drawObjects(obstacles); drawRotatingPowerUps(); drawParticles(); drawUI();
+                frameCount++;
+            } else if (gameState === 'paused') {
+                drawPauseScreen();
+            } else if (gameState === 'start') {
+                drawStartScreen();
+            }
+            requestAnimationFrame(gameLoop);
+        }
+
+
+        // --- Event Listeners ---
+        function startHandler(e) {
+            if (gameState === 'start') {
+                startGame();
+            }
+        }
+        // Always allow starting the game if in 'start' state
+        window.addEventListener('keydown', startHandler);
+        canvas.addEventListener('click', startHandler);
+        restartButton.addEventListener('click', () => {
+            initAudio(); gameState = 'playing'; resetGame();
+            pauseButton.style.display = 'flex';
+            playSound(523.25, 150 * MUSIC_TEMPO_FACTOR, 'sine');
+            if (!isMusicPlaying) { isMusicPlaying = true; playMusic(); }
+        });
+        pauseButton.addEventListener('click', togglePause);
+
+        gameLoop();
+    </script>
+</body>
+</html>
